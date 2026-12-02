@@ -127,7 +127,7 @@ Replace the path with your clone and `myclub` with your club's subdomain.
 | `ig_handicap` | Current and low index, scores in the record, last score date, best differential |
 | `ig_scores` | The WHS record: date, course, tee, gross, PCC, differential |
 | `ig_results` | Your round history: competition, date, course, gross, nett, Stableford |
-| `ig_competitions` | Upcoming competitions with fee, entry status and signup deadline |
+| `ig_competitions` | Upcoming competitions with fee, entry status and signup opening/closing dates |
 | `ig_tee_times` | Bookable tee slots for a date, by 1st or 10th tee |
 
 Everything is read-only. The tools never book, cancel or enter anything: only

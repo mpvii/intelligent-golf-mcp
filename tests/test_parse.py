@@ -78,19 +78,29 @@ def test_upcoming_competitions_carry_entry_status_and_fee():
     out = parse.upcoming_competitions(
         fixtures.UPCOMING, today=date(2026, 12, 2)
     )
-    assert out["count"] == 2 and out["entered_count"] == 1
-    mixed, stableford = out["competitions"]
+    assert out["count"] == 3 and out["entered_count"] == 1
+    mixed, stableford, not_open = out["competitions"]
     assert mixed["name"] == "Christmas Mixed"
     assert mixed["date"] == "2026-12-06"
     assert mixed["fee"] == 3.5
     assert mixed["status"] == "Online Signup"
     assert mixed["entered"] is False
+    assert mixed["signup_opens"] is None
     assert mixed["signup_closes"] == "2026-12-05"
     assert mixed["competition_id"] == "2349"
 
     assert stableford["name"] == "Winter Stableford"
     assert stableford["status"] == "Entered"
     assert stableford["entered"] is True
+    assert stableford["signup_opens"] is None and stableford["signup_closes"] is None
+
+
+def test_signup_opens_is_not_mistaken_for_closes():
+    out = parse.upcoming_competitions(fixtures.UPCOMING, today=date(2026, 12, 2))
+    not_open = out["competitions"][2]
+    assert not_open["status"] == "Signup Not Yet Open"
+    assert not_open["signup_opens"] == "2026-12-05"
+    assert not_open["signup_closes"] is None
 
 
 def test_upcoming_dates_roll_into_next_year():

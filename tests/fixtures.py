@@ -59,6 +59,11 @@ UPCOMING = """<!doctype html><html><head><title>Upcoming Competitions</title></h
         <div class="comp-name"><a href="/competition2.php?compid=2755">Winter Stableford</a></div>
         <div class="comp-date">Saturday 5th December</div>
       </td><td>Competition Fee: £4.00</td><td>Entered</td><td></td></tr>
+  <tr><td class="comp-name-td">
+        <div class="comp-name"><a href="/competition2.php?compid=3579">New Year Stableford</a></div>
+        <div class="comp-date">Saturday 19th December</div>
+        <div class="comp-signup-time-info">Signup Opens at 8:00 pm on 05/12/2026</div>
+      </td><td>Competition Fee: £4.00</td><td>Signup Not Yet Open</td><td></td></tr>
 </table>
 </body></html>"""
 

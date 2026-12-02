@@ -62,6 +62,9 @@ Table quirks:
 - `#hcaprecord` columns: Date Played, Course / Tee (`Club (White) CR: 70.1
   SR: 125` shape), HI, Adj Gross, PCC, Adj, Score Differential.
 - The site prints `Handicaping Round` (its spelling) as a marker on some rounds.
+- `.comp-signup-time-info` says either `Signup Opens at ... on DATE` or
+  `Signup Closes at ... on DATE`; the label decides `signup_opens` vs
+  `signup_closes`. Do not treat the date as a deadline without reading the verb.
 - Results dates are full (`Sunday 29th November 2026`); competition-list dates
   have no year and are inferred relative to today.
 

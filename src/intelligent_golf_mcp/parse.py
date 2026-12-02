@@ -363,11 +363,19 @@ def upcoming_competitions(
             hit = re.search(r"compid=(\d+)", link["href"])
             competition_id = hit.group(1) if hit else None
 
-        closes = None
-        closes_text = first.select_one(".comp-signup-time-info")
-        if closes_text:
-            hit = re.search(r"on\s+(\d{2}/\d{2}/\d{4})", closes_text.get_text(" ", strip=True))
-            closes = _iso_dmy(hit.group(1)) if hit else None
+        # The same element says either "Signup Opens at ... on DATE" or
+        # "Signup Closes at ... on DATE"; the label decides which field it is.
+        opens = closes = None
+        info_node = first.select_one(".comp-signup-time-info")
+        if info_node:
+            info = _clean(info_node.get_text(" ", strip=True))
+            hit = re.search(r"on\s+(\d{2}/\d{2}/\d{4})", info)
+            when_signup = _iso_dmy(hit.group(1)) if hit else None
+            if when_signup:
+                if re.search(r"signup\s+opens", info, re.IGNORECASE):
+                    opens = when_signup
+                elif re.search(r"signup\s+closes", info, re.IGNORECASE):
+                    closes = when_signup
 
         competitions.append(
             {
@@ -376,6 +384,7 @@ def upcoming_competitions(
                 "fee": _num(fee.group(1)) if fee else None,
                 "status": status or None,
                 "entered": status.lower() == "entered",
+                "signup_opens": opens,
                 "signup_closes": closes,
                 "competition_id": competition_id,
             }

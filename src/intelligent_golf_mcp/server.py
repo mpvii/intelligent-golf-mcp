@@ -109,7 +109,7 @@ def ig_results(limit: int = 20) -> dict[str, Any]:
 
 @mcp.tool()
 def ig_competitions(limit: int = 20) -> dict[str, Any]:
-    """Upcoming competitions with the fee and entry status ("Entered" or not)."""
+    """Upcoming competitions: fee, entry status, and when signup opens/closes."""
     return _guarded(service.competitions, limit=limit)
 
 
