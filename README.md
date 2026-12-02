@@ -1,0 +1,187 @@
+# intelligent-golf-mcp
+
+An MCP server for your **Intelligent Golf** club website — WHS handicap, the
+handicap record, every round you have played, the competitions you have entered
+and bookable tee times — so an agent can answer "how am I playing?" and "what's
+on at the club?" without you opening the member site.
+
+> **Unofficial.** Intelligent Golf publishes no API for individual members. This
+> uses the club's own website with a session you create yourself by logging in
+> normally. It is fine for your own data; it is not an integration and is not
+> endorsed by Intelligent Golf.
+
+## Why it works this way
+
+Intelligent Golf runs a member website for each club on its own subdomain, and
+those sites are server-rendered PHP. There is no OAuth and no JSON API for
+members: the sign-in is a form asking for a **member id** and a **PIN**, and the
+member pages are HTML.
+
+So the MCP:
+
+- opens a **real browser** for you to sign in, and stores only the resulting
+  cookies;
+- never receives your member id or PIN in this process;
+- keeps the session in the **macOS Keychain**, not in a file;
+- parses the member pages, and returns small, stable dictionaries.
+
+One quirk matters: with no live session a member page still answers `200`, but
+serves the login page. The **page title** is the only reliable signal —
+`Login Required` means "sign in again", `Sorry, we couldn't find this page` means
+the site moved. Status codes cannot tell them apart.
+
+## Pages used
+
+All relative to your club's host (`https://<club>.intelligentgolf.co.uk`).
+
+| Page | Gives |
+| --- | --- |
+| `/hcaprecord.php` | name, club, CDH id, current and low Handicap Index, the WHS record |
+| `/roundmgmt.php` | every round: competition, date, course, tee, gross, nett, Stableford points |
+| `/competition2.php?time=future` | upcoming competitions, fee and whether you are entered |
+| `/memberbooking/?date=DD-MM-YYYY&course=1&group=1` | the tee sheet (`group=2` is the 10th tee) |
+
+`handicap.php`, `teetimes.php` and `booking.php` are administrative pages and
+answer `Access Denied` to ordinary members, so the member-facing routes above are
+the ones used.
+
+## Install
+
+```sh
+git clone https://github.com/mpvii/intelligent-golf-mcp.git
+cd intelligent-golf-mcp
+
+uv sync --extra login
+uv run playwright install chromium   # one-time browser download
+```
+
+`--extra login` is only needed to sign in; reading works with the base install
+once a session exists.
+
+## Configure your club
+
+Every club has its own host, so the club is configuration, not code — the
+repository stays generic. Set `IG_CLUB` to the subdomain (or a full host/custom
+domain):
+
+```sh
+export IG_CLUB=myclub                       # myclub.intelligentgolf.co.uk
+export IG_CLUB=myclub.intelligentgolf.co.uk # the same host, explicitly
+export IG_CLUB=https://golf.example.com     # a club on its own domain
+```
+
+Pass `--club` to override it for one command.
+
+## Sign in
+
+```sh
+uv run intelligent-golf-mcp --club myclub login
+```
+
+A Chromium window opens at the club's login. Enter your member id and PIN there.
+When the member area loads, the window closes and the session is saved.
+
+```sh
+uv run intelligent-golf-mcp --club myclub status   # is the session still live?
+uv run intelligent-golf-mcp --club myclub logout   # forget it
+```
+
+If a page changes shape, capture the raw pages:
+
+```sh
+uv run intelligent-golf-mcp --club myclub discover --out samples
+```
+
+## Use it as an MCP server
+
+It speaks stdio by default (no arguments is `serve`).
+
+**OpenCode / Claude Code** — add to your MCP config:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "ig": {
+        "type": "local",
+        "command": ["/absolute/path/to/intelligent-golf-mcp/.venv/bin/intelligent-golf-mcp", "serve"],
+        "environment": {
+          "IG_CLUB": "myclub",
+          "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        }
+      }
+    }
+  }
+}
+```
+
+Replace the path with your clone and `myclub` with your club's subdomain.
+
+## Tools
+
+| Tool | Returns |
+| --- | --- |
+| `ig_status` | Whether a live session is stored, for which club, and the member's name |
+| `ig_login` / `ig_logout` | Start the browser sign-in / remove the stored session |
+| `ig_profile` | Name, club, CDH id, current and low Handicap Index, member type |
+| `ig_handicap` | Current and low index, scores in the record, last score date, best differential |
+| `ig_scores` | The WHS record: date, course, tee, gross, PCC, differential |
+| `ig_results` | Your round history: competition, date, course, gross, nett, Stableford |
+| `ig_competitions` | Upcoming competitions with fee, entry status and signup deadline |
+| `ig_tee_times` | Bookable tee slots for a date, by 1st or 10th tee |
+
+Everything is read-only. The tools never book, cancel or enter anything: only
+`ig_login`/`ig_logout` change local state.
+
+`ig_tee_times` returns **counts** for taken slots, never other members' names,
+and there is deliberately no member-directory tool.
+
+## Notes and limits
+
+- **Session lifetime is the club's call.** When the site expires the cookies,
+  the tools return a `not signed in` error — run `login` again.
+- **This is markup, not an API.** Intelligent Golf can change a page at any time;
+  if a field disappears, `discover` shows the current markup and `parse.py` is
+  the one place to adjust.
+- **The round-history table is malformed.** Its rows are not closed with `</tr>`,
+  so the parser uses `lxml` (libxml2), which repairs them the way a browser does.
+- **Competition dates on the lists have no year.** They are placed in the next or
+  previous year relative to today; the round history does print a full date.
+- **Keychain item** is service `intelligent-golf-mcp`, account = your club's host,
+  so sessions for different clubs can coexist. It holds bearer cookies — treat it
+  like a password.
+- **One member per machine.** A session belongs to you; there is no shared
+  account.
+
+## Privacy
+
+- The only credential stored is the session cookie, in the macOS Keychain.
+- Traffic goes to your club's Intelligent Golf host and nowhere else. There is no
+  telemetry, no server component and no shared account.
+- `samples/` holds raw pages from *your* account; it is git-ignored. Never commit
+  it.
+- Tests use a made-up member and club.
+
+## Development
+
+```sh
+uv sync --extra login
+uv run pytest
+uv run ruff check .
+```
+
+Layout:
+
+```
+src/intelligent_golf_mcp/config.py    club host from IG_CLUB
+src/intelligent_golf_mcp/keychain.py  macOS Keychain, one account per club
+src/intelligent_golf_mcp/session.py   browser login + status
+src/intelligent_golf_mcp/client.py    httpx client; login-page title -> not signed in
+src/intelligent_golf_mcp/parse.py     HTML -> small, stable tool dicts
+src/intelligent_golf_mcp/service.py   page fetch per tool
+src/intelligent_golf_mcp/server.py    MCP tools + CLI
+```
+
+## Licence
+
+MIT.
