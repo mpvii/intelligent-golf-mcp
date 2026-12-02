@@ -28,8 +28,12 @@ mcp = MCPServer(
         "data. ig_profile and ig_handicap give the WHS handicap, ig_scores the "
         "handicap record, ig_results the member's own round history, "
         "ig_competitions the upcoming competitions and whether they have entered, "
-        "and ig_tee_times the bookable tee slots for a date. Nothing writes to "
-        "the club site."
+        "and ig_tee_times the bookable tee slots for a date. For one competition "
+        "use ig_competition (tee time and partners) and ig_leaderboard; "
+        "ig_round gives the hole-by-hole scorecard behind a round_id, "
+        "ig_bookings finds the member's own tee reservations, and "
+        "ig_course_status / ig_news / ig_diary cover the club's noticeboard. "
+        "Nothing writes to the club site."
     ),
 )
 
@@ -111,6 +115,58 @@ def ig_results(limit: int = 20) -> dict[str, Any]:
 def ig_competitions(limit: int = 20) -> dict[str, Any]:
     """Upcoming competitions: fee, entry status, and when signup opens/closes."""
     return _guarded(service.competitions, limit=limit)
+
+
+@mcp.tool()
+def ig_competition(competition_id: str) -> dict[str, Any]:
+    """One competition: entry status, fee, tee time, partners and team members.
+
+    ``competition_id`` comes from ``ig_competitions`` or ``ig_results``.
+    """
+    return _guarded(service.competition, competition_id)
+
+
+@mcp.tool()
+def ig_leaderboard(competition_id: str, limit: int = 200) -> dict[str, Any]:
+    """Published results for one competition, with the member's own row.
+
+    The field is named, because a leaderboard is public club results.
+    """
+    return _guarded(service.leaderboard, competition_id, limit=limit)
+
+
+@mcp.tool()
+def ig_round(round_id: str) -> dict[str, Any]:
+    """Hole-by-hole scorecard for one round: par, SI, score, points and splits."""
+    return _guarded(service.round_scorecard, round_id)
+
+
+@mcp.tool()
+def ig_bookings(days: int = 14) -> dict[str, Any]:
+    """The member's own tee reservations over the next ``days`` (max 60).
+
+    Scans both the 1st and 10th tees, because the site has no "my bookings"
+    page. Only the names in the member's own slot are returned as ``partners``.
+    """
+    return _guarded(service.bookings, days=days)
+
+
+@mcp.tool()
+def ig_course_status() -> dict[str, Any]:
+    """The club's course status and winter rules, with the time it was updated."""
+    return _guarded(service.course_status)
+
+
+@mcp.tool()
+def ig_news(limit: int = 10) -> dict[str, Any]:
+    """Club news items: title, date, summary and link to the full item."""
+    return _guarded(service.news, limit=limit)
+
+
+@mcp.tool()
+def ig_diary(month: int | None = None, year: int | None = None, limit: int = 40) -> dict[str, Any]:
+    """The club diary for a month: events, times and competition links."""
+    return _guarded(service.diary, month=month, year=year, limit=limit)
 
 
 @mcp.tool()

@@ -28,6 +28,9 @@ HANDICAP_RECORD = "/hcaprecord.php"  # WHS record, current + low index
 HANDICAP_CERTIFICATE = "/hcapcertificate.php"
 ROUND_HISTORY = "/roundmgmt.php"  # every round the member has played
 TEE_BOOKING = "/memberbooking/"  # tee sheet + booking form
+ROUND_DETAIL = "/viewround.php"  # one round, hole by hole
+COMPETITION_DETAIL = "/competition2.php"  # ?tab=details&compid=...
+COMPETITION_RESULTS = "/competition.php"  # ?compid=... leaderboard
 COMPETITIONS = "/competition2.php"  # ?time=future for upcoming
 DIRECTORY = "/directory.php"
 MESSAGES = "/messages.php"

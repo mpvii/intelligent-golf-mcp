@@ -147,3 +147,138 @@ def test_profile_hint_only_returns_a_name():
 def test_escaped_apostrophe_in_a_name():
     markup = "<script>var properties = { name: 'Sean O\\'Brien', membertype: 'Full', };</script>"
     assert parse.member_properties(markup)["name"] == "Sean O'Brien"
+
+
+def test_round_detail_reads_the_scorecard():
+    out = parse.round_detail(fixtures.ROUND_DETAIL, round_id="99")
+    assert out["round_id"] == "99"
+    assert out["player"] == "Alex Golfer"
+    assert out["competition"] == "Winter Stableford"
+    assert out["date"] == "2026-11-29"
+    assert out["course"] == "Example Golf Course"
+    assert out["tee"] == "White"
+    assert out["playing_handicap"] == 12
+    assert out["allowance"] == "95% allowance"
+    assert out["result"] == "33 Points"
+    assert out["holes_played"] == 18
+    assert out["blobs"] == 1
+    assert out["net_birdies_or_better"] == 2
+    assert out["front"] == {"gross": None, "points": 15}
+    assert out["back"] == {"gross": 35, "points": 18}
+    assert out["total"] == {"gross": None, "points": 33}
+    ninth = out["holes"][8]
+    assert ninth["hole"] == 9 and ninth["no_return"] is True and ninth["score"] is None
+    assert ninth["stableford"] == 0 and ninth["par"] == 4 and ninth["si"] == 11
+
+
+def test_round_detail_rejects_a_page_without_a_card():
+    with pytest.raises(PortalError):
+        parse.round_detail("<html><body>no card</body></html>")
+
+
+def test_competition_detail_reads_team_partners_and_tee_time():
+    out = parse.competition_detail(
+        fixtures.COMPETITION_DETAIL, today=date(2026, 12, 2)
+    )
+    assert out["competition"] == "Winter League Matchday 5"
+    assert out["date"] == "2026-12-13"
+    assert out["course"] == "Example Golf Course"
+    assert out["tees"] == "White (Men), Red (Ladies)"
+    assert out["status"] == "Entered" and out["entered"] is True
+    assert out["tee_time"] == "09:32"
+    assert out["team"] == ["Alex Golfer", "Jo Partner"]
+    assert out["additional_team"] == ["Sam Partner", "Chris Rival"]
+    assert out["partners"] == []
+    assert out["fee"] == 4.0
+    assert out["entries"] == 24
+
+
+def test_competition_detail_reports_an_open_signup():
+    out = parse.competition_detail(
+        fixtures.COMPETITION_DETAIL_OPEN, today=date(2026, 12, 2)
+    )
+    assert out["competition"] == "Christmas Mixed"
+    assert out["date"] == "2026-12-06"
+    assert out["status"] == "Online Signup"
+    assert out["entered"] is False
+    assert out["signup_closes"] == "2026-12-05"
+    assert out["signup_opens"] is None
+
+
+def test_competition_results_find_the_member():
+    out = parse.competition_results(
+        fixtures.COMPETITION_RESULTS, today=date(2026, 12, 2)
+    )
+    assert out["competition"] == "Winter Stableford"
+    assert out["date"] == "2026-11-29"
+    assert out["metric"] == "Points"
+    assert out["field_size"] == 3 and out["count"] == 3
+    assert out["mine"]["position"] == "2nd"
+    assert out["mine"]["score"] == 35
+    assert [row["is_me"] for row in out["results"]] == [False, True, False]
+
+
+def test_course_status_splits_the_bullets_and_date():
+    out = parse.course_status(fixtures.COURSE_STATUS)
+    assert out["status"] == "COURSE OPEN"
+    assert out["updated"] == "2026-12-02"
+    assert out["notes"] == [
+        "CASUAL GOLF RULES Preferred Lies 6ins in the fairways.",
+        "Winter Wheels required on Electric Trolleys.",
+    ]
+
+
+def test_news_items_carry_a_date_and_clean_summary():
+    out = parse.news(fixtures.NEWS)
+    assert out["count"] == 2
+    first = out["news"][0]
+    assert first == {
+        "title": "Christmas Party",
+        "date": "2026-11-16",
+        "summary": "Join us for a festive evening.",
+        "news_id": "46",
+        "url": "/news.php?newsitem=46",
+    }
+
+
+def test_diary_lists_events_with_times_and_links():
+    out = parse.diary(fixtures.DIARY, month=12, year=2026)
+    assert out["count"] == 4
+    assert [e["title"] for e in out["events"]] == [
+        "Club Night",
+        "Pro Shop",
+        "Lunch",
+        "Winter Stableford",
+    ]
+    club_night, pro_shop, _, stableford = out["events"]
+    assert club_night["date"] == "2026-12-01" and club_night["start"] is None
+    assert pro_shop["start"] == "09:00" and pro_shop["event_id"] == "301"
+    assert stableford["date"] == "2026-12-05"
+    assert (stableford["start"], stableford["end"]) == ("08:04", "12:44")
+    assert stableford["competition_id"] == "2755"
+
+
+def test_find_bookings_names_only_your_own_group():
+    found = parse.find_bookings(fixtures.TEE_SHEET, "Alex Golfer", tee="1st")
+    assert found == [
+        {
+            "date": "2026-12-02",
+            "tee": "1st",
+            "time": "13:00",
+            "players": 2,
+            "partners": ["Sam Partner"],
+        }
+    ]
+    assert parse.find_bookings(fixtures.TEE_SHEET, "Nobody Else") == []
+
+
+def test_find_bookings_accepts_surname_first():
+    markup = fixtures.TEE_SHEET.replace("Alex Golfer", "Golfer, Alex")
+    assert parse.find_bookings(markup, "Alex Golfer")[0]["time"] == "13:00"
+
+
+def test_club_pages_report_a_changed_site():
+    with pytest.raises(PortalError):
+        parse.course_status("<html></html>")
+    with pytest.raises(PortalError):
+        parse.diary("<html></html>", month=12, year=2026)

@@ -1,9 +1,11 @@
 # intelligent-golf-mcp
 
 An MCP server for your **Intelligent Golf** club website — WHS handicap, the
-handicap record, every round you have played, the competitions you have entered
-and bookable tee times — so an agent can answer "how am I playing?" and "what's
-on at the club?" without you opening the member site.
+handicap record, every round you have played with hole-by-hole scorecards, the
+competitions you have entered (with tee times, partners and published results),
+your own tee bookings, and the club's course status, news and diary — so an agent
+can answer "how am I playing?", "who am I playing with?" and "what's on at the
+club?" without you opening the member site.
 
 > **Unofficial.** Intelligent Golf publishes no API for individual members. This
 > uses the club's own website with a session you create yourself by logging in
@@ -39,7 +41,11 @@ All relative to your club's host (`https://<club>.intelligentgolf.co.uk`).
 | `/hcaprecord.php` | name, club, CDH id, current and low Handicap Index, the WHS record |
 | `/roundmgmt.php` | every round: competition, date, course, tee, gross, nett, Stableford points |
 | `/competition2.php?time=future` | upcoming competitions, fee and whether you are entered |
+| `/competition2.php?tab=details&compid=N` | one competition: entry, tee time, partners and team |
+| `/competition.php?compid=N` | published results and your finishing position |
+| `/viewround.php?roundid=N` | one round, hole by hole |
 | `/memberbooking/?date=DD-MM-YYYY&course=1&group=1` | the tee sheet (`group=2` is the 10th tee) |
+| `/course_status`, `/news.php`, `/diary.php` | course status, news and the club diary |
 
 `handicap.php`, `teetimes.php` and `booking.php` are administrative pages and
 answer `Access Denied` to ordinary members, so the member-facing routes above are
@@ -128,13 +134,23 @@ Replace the path with your clone and `myclub` with your club's subdomain.
 | `ig_scores` | The WHS record: date, course, tee, gross, PCC, differential |
 | `ig_results` | Your round history: competition, date, course, gross, nett, Stableford |
 | `ig_competitions` | Upcoming competitions with fee, entry status and signup opening/closing dates |
+| `ig_competition` | One competition: entry status, fee, tee time, partners and team members |
+| `ig_leaderboard` | Published results for one competition, with your own row |
+| `ig_round` | Hole-by-hole scorecard: par, SI, score, points, front/back splits |
+| `ig_bookings` | Your own tee reservations over the next N days, on both tees |
+| `ig_course_status` | Course status, winter rules and the update date |
+| `ig_news` | Club news: title, date, summary and link |
+| `ig_diary` | The club diary for a month: events, times and competition links |
 | `ig_tee_times` | Bookable tee slots for a date, by 1st or 10th tee |
 
 Everything is read-only. The tools never book, cancel or enter anything: only
 `ig_login`/`ig_logout` change local state.
 
-`ig_tee_times` returns **counts** for taken slots, never other members' names,
-and there is deliberately no member-directory tool.
+`ig_tee_times` returns **counts** for taken slots, never other members' names.
+The two honest exceptions: `ig_bookings` names the players in your own slot (so
+you can see who you are playing with), and `ig_leaderboard` returns the club's
+published results, which name entrants. There is deliberately no
+member-directory tool.
 
 ## Notes and limits
 
@@ -147,6 +163,13 @@ and there is deliberately no member-directory tool.
   so the parser uses `lxml` (libxml2), which repairs them the way a browser does.
 - **Competition dates on the lists have no year.** They are placed in the next or
   previous year relative to today; the round history does print a full date.
+- **`ig_bookings` scans the tee sheets.** There is no "my bookings" page, so it
+  fetches one sheet per day per tee: 14 days is the default, 60 the maximum.
+  `ig_tee_times` is the cheap way to look at a single date.
+- **`ig_news` reads the front page.** Older items need the site's own archive;
+  the tool does not page through it.
+- **`ig_leaderboard` follows the field size.** `limit` trims the returned rows,
+  but `mine` is always filled in from the full table.
 - **Keychain item** is service `intelligent-golf-mcp`, account = your club's host,
   so sessions for different clubs can coexist. It holds bearer cookies — treat it
   like a password.
@@ -158,6 +181,8 @@ and there is deliberately no member-directory tool.
 - The only credential stored is the session cookie, in the macOS Keychain.
 - Traffic goes to your club's Intelligent Golf host and nowhere else. There is no
   telemetry, no server component and no shared account.
+- Other members' names appear only where they are part of your own golf: the
+  players in your booking, and the club's published competition results.
 - `samples/` holds raw pages from *your* account; it is git-ignored. Never commit
   it.
 - Tests use a made-up member and club.

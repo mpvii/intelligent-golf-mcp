@@ -22,8 +22,11 @@ logging in.
    `Sorry, we couldn't find this page` to `PortalError`. Keep that distinction.
 5. **Shape, don't dump.** Return the small contract in `parse.py`, not raw page
    text.
-6. **No other members' data.** Tee times return counts, never names; there is no
-   member-directory tool, and competition winners are not exposed.
+6. **Other members' data stays out of bounds, except two honest cases.** Tee
+   times return counts, never names. `ig_bookings` may name only the players in
+   the member's own slot (who they are playing with). `ig_leaderboard` returns
+   the club's published results, which necessarily name entrants. There is still
+   no member-directory tool.
 
 ## Verified site facts
 
@@ -48,7 +51,13 @@ Member pages that matter:
 | `/hcaprecord.php` | `Current Handicap Index`, `Low Handicap Index`, `CDH Lifetime ID`, `table#hcaprecord` |
 | `/roundmgmt.php` | `table#resultstable`: competition, date, course + tee, gross, nett, Stableford |
 | `/competition2.php?time=future` | upcoming competitions: `.comp-name`, `.comp-date`, `.comp-signup-time-info`, fee, status |
+| `/competition2.php?tab=details&compid=` | one competition: `.comp-details` (name, date, course, tees), `.comp-signup-box` (entered, `Playing at HH:MM`, `Partners:`, `Team members:`, `Additional team:`), `.comp-fees-list` |
+| `/competition.php?compid=` | published leaderboard: header (`Results`/`Team` + metric), rows `1st | entry | score` |
+| `/viewround.php?roundid=` | one scorecard: rows `Hole/Yards/SI/Par/Score/Stableford`, `Result: N Points` |
 | `/memberbooking/` | `table#member_teetimes`; form fields `date` (`DD-MM-YYYY`), `course=1`, `group` (1 = 1st tee, 2 = 10th) |
+| `/course_status` | `div.courseStatus .status p`: `- COURSE OPEN.` and bullet rules, `span.updated .date` |
+| `/news.php` | `.media-body` items: `.media-heading`, `.news-date`, `.news-summary`, `a.read-more[href*=newsitem]` |
+| `/diary.php?month=&year=&view=calendarmonth` | `table#diaryTable`; day cells use `rowspan`, events are `a[href*=events.php?event=]` or `compid=` |
 
 `handicap.php`, `teetimes.php` and `booking.php` answer `Access Denied` to
 ordinary members — they are administrative. `myprofile.php` is only account/login
@@ -66,7 +75,19 @@ Table quirks:
   `Signup Closes at ... on DATE`; the label decides `signup_opens` vs
   `signup_closes`. Do not treat the date as a deadline without reading the verb.
 - Results dates are full (`Sunday 29th November 2026`); competition-list dates
-  have no year and are inferred relative to today.
+  have no year and are inferred relative to today. The competition-detail page
+  also omits the year (`.comp-details`), so infer it as an upcoming date.
+- The scorecard puts `OUT` **between** the nines: holes 1-9, `OUT`, 10-18, then
+  `IN`, `TOTAL`. Index accordingly; do not treat the tenth value as hole 10.
+- The detail page's `h4` `Competition in Progress` is boilerplate on every
+  competition. The signup box is the truth (`You are entered...`,
+  `Online Signup`, `Signup Not Yet Open`).
+- `news-date` prints the ordinal with a space (`16 th November`); normalise
+  spaces before ordinal suffixes before parsing.
+- There is **no "my bookings" page**: `?view=mine` returns the same tee sheet.
+  `ig_bookings` scans one sheet per day per tee and matches the member's name.
+- Diary dates carry no year in the table; the month/year are in the query
+  (`diary.php?month=&year=`) and must be supplied by the caller.
 
 Tee-sheet row shapes:
 

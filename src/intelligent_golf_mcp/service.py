@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from . import pages, parse
@@ -68,3 +68,112 @@ def tee_times(
     data["group"] = "1st" if group == 1 else "10th"
     data["available_only"] = available_only
     return data
+
+
+def _numeric_id(value: str | int, label: str) -> str:
+    text = str(value).strip()
+    if not text.isdigit():
+        raise PortalError(f"{label} must be a numeric id")
+    return text
+
+
+def round_scorecard(round_id: str | int) -> dict[str, Any]:
+    """One round, hole by hole."""
+    rid = _numeric_id(round_id, "round_id")
+    with _portal() as portal:
+        markup = portal.get_html(pages.ROUND_DETAIL, params={"roundid": rid})
+    return parse.round_detail(markup, round_id=rid)
+
+
+def competition(competition_id: str | int) -> dict[str, Any]:
+    """Entry status, tee time and partners for one competition."""
+    cid = _numeric_id(competition_id, "competition_id")
+    with _portal() as portal:
+        markup = portal.get_html(
+            pages.COMPETITION_DETAIL, params={"tab": "details", "compid": cid}
+        )
+    data = parse.competition_detail(markup)
+    data["competition_id"] = cid
+    return data
+
+
+def leaderboard(competition_id: str | int, *, limit: int = 200) -> dict[str, Any]:
+    """The published results table for one competition."""
+    cid = _numeric_id(competition_id, "competition_id")
+    with _portal() as portal:
+        markup = portal.get_html(pages.COMPETITION_RESULTS, params={"compid": cid})
+    data = parse.competition_results(markup, limit=limit)
+    data["competition_id"] = cid
+    return data
+
+
+def course_status() -> dict[str, Any]:
+    with _portal() as portal:
+        return parse.course_status(portal.get_html(pages.COURSE_STATUS))
+
+
+def news(*, limit: int = 10) -> dict[str, Any]:
+    with _portal() as portal:
+        return parse.news(portal.get_html(pages.NEWS), limit=limit)
+
+
+def diary(
+    *, month: int | None = None, year: int | None = None, limit: int = 40
+) -> dict[str, Any]:
+    today = date.today()
+    chosen_month = int(month) if month is not None else today.month
+    chosen_year = int(year) if year is not None else today.year
+    if not 1 <= chosen_month <= 12:
+        raise PortalError("month must be between 1 and 12")
+    if not 2000 <= chosen_year <= 2100:
+        raise PortalError("year looks wrong")
+    params = {"month": chosen_month, "year": chosen_year, "view": "calendarmonth"}
+    with _portal() as portal:
+        markup = portal.get_html(pages.DIARY, params=params)
+    return parse.diary(markup, month=chosen_month, year=chosen_year, limit=limit)
+
+
+def bookings(*, days: int = 14) -> dict[str, Any]:
+    """Tee slots the member is in, scanning both tees from today.
+
+    This is one request per day per tee: the site has no "my bookings" page.
+    """
+    days = int(days)
+    if not 1 <= days <= 60:
+        raise PortalError("days must be between 1 and 60")
+
+    start = date.today()
+    name: str | None = None
+    found: list[dict[str, Any]] = []
+    with _portal() as portal:
+        for offset in range(days):
+            day = start + timedelta(days=offset)
+            for group in (1, 2):
+                markup = portal.get_html(
+                    pages.TEE_BOOKING,
+                    params={
+                        "date": day.strftime("%d-%m-%Y"),
+                        "course": 1,
+                        "group": group,
+                    },
+                )
+                if name is None:
+                    name = parse.member_properties(markup).get("name")
+                if not name:
+                    continue
+                found.extend(
+                    parse.find_bookings(
+                        markup,
+                        name,
+                        day=day.isoformat(),
+                        tee="1st" if group == 1 else "10th",
+                    )
+                )
+    return {
+        "name": name,
+        "from": start.isoformat(),
+        "to": (start + timedelta(days=days - 1)).isoformat(),
+        "days": days,
+        "count": len(found),
+        "bookings": found,
+    }
