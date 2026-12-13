@@ -13,6 +13,12 @@ JSON file the server owns rather than a database, and why the password is the
 same ``IG_HTTP_TOKEN`` the bearer mode uses — one secret to rotate, one place to
 look.
 
+The file is written 0600 where there are POSIX permissions. On Windows there are
+none to set (``chmod`` only toggles the read-only bit), so it relies on the
+ACL of the user profile it lives in — the same place the browser keeps its own
+cookies. Either way it holds access tokens, not the club's session: deleting it
+revokes this server's clients and nothing about the club account.
+
 The MCP SDK does the protocol heavy lifting (RFC 8414/9728 metadata, 7591
 registration, PKCE S256 verification, token-endpoint client authentication);
 this module only decides who may have a token.

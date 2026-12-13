@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import platform
 import secrets
 import time
 from urllib.parse import parse_qs, urlparse
@@ -218,14 +219,19 @@ def test_state_survives_a_restart(tmp_path):
     assert listed.status_code == 200, listed.text
 
 
-def test_the_state_file_is_private(tmp_path):
-    remote.build_app(token=PASSWORD, public_url=PUBLIC_URL, state_path=tmp_path / "oauth.json")
-    with TestClient(remote.build_app(
-        token=PASSWORD, public_url=PUBLIC_URL, state_path=tmp_path / "oauth.json"
-    )) as client:
+def test_the_state_file_is_private_where_permissions_exist(tmp_path):
+    with TestClient(
+        remote.build_app(
+            token=PASSWORD, public_url=PUBLIC_URL, state_path=tmp_path / "oauth.json"
+        )
+    ) as client:
         _grant(client)
-    mode = (tmp_path / "oauth.json").stat().st_mode & 0o777
-    assert mode == 0o600
+
+    state = tmp_path / "oauth.json"
+    assert state.exists()
+    if platform.system() != "Windows":
+        # Windows has no mode to set: there the file leans on the profile's ACL.
+        assert state.stat().st_mode & 0o777 == 0o600
 
 
 def test_the_well_known_documents_describe_this_server(client):
