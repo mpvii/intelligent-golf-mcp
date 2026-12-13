@@ -181,6 +181,64 @@ backslashes escaped, and the entry point is `.venv\Scripts\intelligent-golf-mcp.
 }
 ```
 
+## Use it from the ChatGPT app (or any hosted assistant)
+
+A hosted assistant cannot start a local process, so stdio will never reach it.
+The same tools are served over **Streamable HTTP** on a port instead, for a
+tunnel to publish over HTTPS:
+
+```sh
+export IG_CLUB=myclub
+export IG_HTTP_TOKEN=$(openssl rand -hex 32)   # the one secret
+export IG_PUBLIC_URL=https://ig.example.com    # the URL the world will see
+uv run intelligent-golf-mcp http                # listens on 127.0.0.1:8000/mcp
+```
+
+`IG_PUBLIC_URL` decides the authentication:
+
+| Mode | When | How the client gets in |
+| --- | --- | --- |
+| **OAuth** (`IG_PUBLIC_URL` set) | ChatGPT's connectors — the web app accepts OAuth or nothing, and there is no field for a static key | The connector registers, opens `/consent`, and you type `IG_HTTP_TOKEN` there |
+| **Bearer** (no public URL) | Codex, Claude, `curl` | `Authorization: Bearer $IG_HTTP_TOKEN` on every request, no browser |
+
+Publishing the port is the tunnel's job, not the server's — do not bind a public
+interface:
+
+```sh
+# any tunnel that gives you an https URL; ngrok is the shortest path
+ngrok http 8000        # -> https://<something>.ngrok-free.app
+```
+
+### Adding it in ChatGPT
+
+1. Turn on the plan's custom-connector flow (Plugins → *Add custom MCP server*;
+   on workspace plans an admin has to allow it first).
+2. **Server URL**: `https://<your tunnel host>/mcp`.
+3. **Authentication**: OAuth. ChatGPT registers itself, then opens the consent
+   page in a browser tab; enter `IG_HTTP_TOKEN` there and allow.
+4. Scan the tools and create the app. Then @mention it in a chat.
+
+What you get is one user, one password, one grant: the token lives in
+`~/.cache/intelligent-golf-mcp/oauth.json` (mode 600) so a tunnel restart does
+not force a re-connect, and removing the app — or deleting that file — revokes
+access.
+
+Three honest limits:
+
+- **The Mac is the client.** `ig_login` still opens a Chromium window on this
+  machine, so a session expires while the Assistant is asleep and cannot be
+  renewed from a chat. Run `login` in a terminal when `ig_status` reports
+  `signed_in: false`.
+- **The Mac has to be awake** and the tunnel running; nothing in ChatGPT can
+  start it for you.
+- **The URL is the account.** A free ngrok URL changes on every restart — use a
+  stable hostname (a named Cloudflare tunnel, or any reverse proxy you already
+  run) for daily use, and keep `IG_HTTP_TOKEN` long.
+
+Anything that speaks Streamable HTTP and a bearer token can also use the bearer
+mode directly: `url: http://127.0.0.1:8000/mcp`, header
+`Authorization: Bearer <token>`.
+
 ## Tools
 
 | Tool | Returns |
@@ -234,7 +292,11 @@ member-directory tool.
   `intelligent-golf-mcp/<club host>`. Either way it holds bearer cookies — treat
   it like a password.
 - **One member per machine.** A session belongs to you; there is no shared
-  account.
+  account, and the HTTP face has no idea who is calling it beyond its own
+  token — one endpoint, one account, whatever the transport.
+- **`http` is a second process.** It serves the same tools as `serve`; running
+  both is fine (stdio for local agents, HTTP for the hosted one), and neither
+  changes the club site.
 
 ## Privacy
 
@@ -263,6 +325,8 @@ src/intelligent_golf_mcp/config.py          club host from IG_CLUB
 src/intelligent_golf_mcp/store/__init__.py  the OS credential store, one entry per club
 src/intelligent_golf_mcp/store/macos.py     macOS: Keychain through `security`
 src/intelligent_golf_mcp/store/windows.py   Windows: Credential Manager through ctypes
+src/intelligent_golf_mcp/remote.py          Streamable HTTP, the bearer gate, the consent route
+src/intelligent_golf_mcp/oauth.py           one-user OAuth 2.1 authorization server
 src/intelligent_golf_mcp/session.py         browser login + status
 src/intelligent_golf_mcp/client.py          httpx client; login-page title -> not signed in
 src/intelligent_golf_mcp/parse.py           HTML -> small, stable tool dicts
