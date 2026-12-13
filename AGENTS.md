@@ -10,12 +10,13 @@ logging in.
    The server opens a real browser, the member types their credentials there, and
    we keep only the resulting cookies. Do not add a form-post login path, do not
    store a PIN, do not log one.
-2. **No club or member in the repo.** The host comes from `IG_CLUB`; the Keychain
-   account is the club host. Never hardcode a club subdomain, a name, a CDH id or
+2. **No club or member in the repo.** The host comes from `IG_CLUB`; the vault
+   entry's account (Keychain account / Credential Manager target) is the club
+   host. Never hardcode a club subdomain, a name, a CDH id or
    a membership number — not in code, tests, docs or examples.
 3. **Read-only.** Do not add tools that POST, book, cancel, enter a competition or
    open a `?book=` link. Only `ig_login`/`ig_logout` change local state (the
-   Keychain item).
+   vault entry).
 4. **The page title is the auth signal.** A gated page answers `200` with the
    login shell when signed out; status codes and redirects are useless here.
    `client.py` maps `Login Required` to `NotSignedIn` and
@@ -27,6 +28,12 @@ logging in.
    the member's own slot (who they are playing with). `ig_leaderboard` returns
    the club's published results, which necessarily name entrants. There is still
    no member-directory tool.
+7. **The session lives in the OS store.** `store/` is the only place that knows
+   where: the macOS Keychain through `security`, the Windows Credential Manager
+   through `advapi32` (ctypes, no third-party keyring package). Every backend
+   implements `load_blob` / `save_blob` / `delete_blob`; a platform with neither
+   raises `StoreError` rather than writing cookies to a file. Adding a platform
+   means adding a backend, not a special case above it.
 
 ## Verified site facts
 
@@ -103,7 +110,10 @@ Tee-sheet row shapes:
 
 ```
 src/intelligent_golf_mcp/config.py    IG_CLUB -> host
-src/intelligent_golf_mcp/keychain.py  `security` wrapper, one account per club
+src/intelligent_golf_mcp/store/      the platform's credential store, one entry per club
+  store/__init__.py                   pick the backend; StoredSession; StoreError
+  store/macos.py                      `security` wrapper (Keychain)
+  store/windows.py                    `advapi32` via ctypes (Credential Manager)
 src/intelligent_golf_mcp/session.py   Playwright login, status, logout
 src/intelligent_golf_mcp/client.py    httpx + the title oracle
 src/intelligent_golf_mcp/parse.py     HTML -> tool dicts, dates and numbers

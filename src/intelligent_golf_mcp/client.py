@@ -20,7 +20,7 @@ from urllib.parse import urljoin
 import httpx
 
 from . import config, pages
-from .keychain import StoredSession
+from .store import StoredSession
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "

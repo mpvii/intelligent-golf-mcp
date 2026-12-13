@@ -15,9 +15,9 @@ import time
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
-from . import config, keychain, pages
+from . import config, pages, store
 from .client import Portal, PortalError
-from .keychain import StoredSession
+from .store import StoredSession
 
 DEFAULT_TIMEOUT = 300.0
 
@@ -39,7 +39,7 @@ def _club_cookies(cookies: list[dict], host: str) -> list[dict]:
 
     Intelligent Golf sets cookies on the club subdomain; it may also set one on
     ``intelligentgolf.co.uk``. Anything else in the browser (analytics, other
-    sites) is dropped rather than written to the Keychain.
+    sites) is dropped rather than written to the credential store.
     """
     kept: list[dict] = []
     for cookie in cookies:
@@ -62,7 +62,7 @@ def _profile_hint(session: StoredSession) -> dict:
 
 def current_session() -> StoredSession:
     host = config.host()
-    blob = keychain.load_blob(host)
+    blob = store.load_blob(host)
     if not blob:
         raise LoginError("not signed in; run `intelligent-golf-mcp login`")
     session = StoredSession.from_blob(blob)
@@ -76,7 +76,7 @@ def current_session() -> StoredSession:
 def status() -> dict:
     host = config.host()
     club = config.site_name()
-    blob = keychain.load_blob(host)
+    blob = store.load_blob(host)
     if not blob:
         return {
             "signed_in": False,
@@ -111,7 +111,7 @@ def status() -> dict:
 
 
 def logout() -> bool:
-    return keychain.delete_blob(config.host())
+    return store.delete_blob(config.host())
 
 
 def login(*, timeout: float = DEFAULT_TIMEOUT, force: bool = False, headless: bool = False) -> dict:
@@ -124,7 +124,7 @@ def login(*, timeout: float = DEFAULT_TIMEOUT, force: bool = False, headless: bo
     base = config.base_url()
 
     if not force:
-        blob = keychain.load_blob(host)
+        blob = store.load_blob(host)
         if blob:
             session = StoredSession.from_blob(blob)
             with Portal(session) as portal:
@@ -177,7 +177,7 @@ def login(*, timeout: float = DEFAULT_TIMEOUT, force: bool = False, headless: bo
             "make sure the browser reached the member area"
         )
 
-    keychain.save_blob(host, saved)
+    store.save_blob(host, saved)
     return {
         "signed_in": True,
         "club": config.site_name(),

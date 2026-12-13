@@ -1,8 +1,9 @@
 """MCP server and CLI.
 
 Tools are read-only except ``ig_login``/``ig_logout``, which touch only this
-machine's Keychain item — never the golf club account itself. Signing in never
-sends a member id or PIN from this process: the browser window takes them.
+machine's Keychain or Credential Manager entry — never the golf club account
+itself. Signing in never sends a member id or PIN from this process: the browser
+window takes them.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ def ig_login(force: bool = False, timeout_seconds: int = 300) -> dict[str, Any]:
 
 @mcp.tool()
 def ig_logout() -> dict[str, Any]:
-    """Remove the stored session from the Keychain."""
+    """Remove the stored session from the Keychain or Credential Manager."""
     try:
         return {"removed": session.logout()}
     except Exception as exc:  # noqa: BLE001 - configuration is not signed in
