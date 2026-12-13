@@ -15,28 +15,29 @@ from typing import Any
 
 from mcp.server import MCPServer
 
-from . import config, pages, service, session
+from . import config, pages, remote, service, session
 from .client import NotSignedIn, Portal, PortalError, title_of
 from .config import ConfigError
+from .remote import RemoteError
 from .session import LoginError, LoginUnavailable
 
-mcp = MCPServer(
-    "ig",
-    instructions=(
-        "Read-only access to the signed-in user's Intelligent Golf club account. "
-        "Call ig_status first. If it reports signed_in=false, tell the user to "
-        "run `intelligent-golf-mcp login` (or call ig_login) before asking for "
-        "data. ig_profile and ig_handicap give the WHS handicap, ig_scores the "
-        "handicap record, ig_results the member's own round history, "
-        "ig_competitions the upcoming competitions and whether they have entered, "
-        "and ig_tee_times the bookable tee slots for a date. For one competition "
-        "use ig_competition (tee time and partners) and ig_leaderboard; "
-        "ig_round gives the hole-by-hole scorecard behind a round_id, "
-        "ig_bookings finds the member's own tee reservations, and "
-        "ig_course_status / ig_news / ig_diary cover the club's noticeboard. "
-        "Nothing writes to the club site."
-    ),
+# The same instructions whoever serves the tools: stdio, bearer HTTP or OAuth.
+INSTRUCTIONS = (
+    "Read-only access to the signed-in user's Intelligent Golf club account. "
+    "Call ig_status first. If it reports signed_in=false, tell the user to "
+    "run `intelligent-golf-mcp login` (or call ig_login) before asking for "
+    "data. ig_profile and ig_handicap give the WHS handicap, ig_scores the "
+    "handicap record, ig_results the member's own round history, "
+    "ig_competitions the upcoming competitions and whether they have entered, "
+    "and ig_tee_times the bookable tee slots for a date. For one competition "
+    "use ig_competition (tee time and partners) and ig_leaderboard; "
+    "ig_round gives the hole-by-hole scorecard behind a round_id, "
+    "ig_bookings finds the member's own tee reservations, and "
+    "ig_course_status / ig_news / ig_diary cover the club's noticeboard. "
+    "Nothing writes to the club site."
 )
+
+mcp = MCPServer("ig", instructions=INSTRUCTIONS)
 
 
 def _guarded(fn, *args, **kwargs) -> dict[str, Any]:
@@ -182,6 +183,28 @@ def ig_tee_times(
     return _guarded(service.tee_times, on=date, group=group, available_only=available_only)
 
 
+# Every tool, in definition order, so a second server instance (the HTTP one,
+# which needs its own auth settings) can offer exactly the same set.
+TOOLS = [
+    ig_status,
+    ig_login,
+    ig_logout,
+    ig_profile,
+    ig_handicap,
+    ig_scores,
+    ig_results,
+    ig_competitions,
+    ig_competition,
+    ig_leaderboard,
+    ig_round,
+    ig_bookings,
+    ig_course_status,
+    ig_news,
+    ig_diary,
+    ig_tee_times,
+]
+
+
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
@@ -247,6 +270,18 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("serve", help="run the MCP server on stdio (default)")
 
+    p_http = sub.add_parser(
+        "http",
+        help="serve Streamable HTTP for a hosted client such as the ChatGPT app",
+    )
+    p_http.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="bind address (loopback by default; put a tunnel in front, do not bind publicly)",
+    )
+    p_http.add_argument("--port", type=int, default=8000)
+    p_http.add_argument("--path", default="/mcp")
+
     args = parser.parse_args(argv)
 
     if args.club:
@@ -256,6 +291,14 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command in (None, "serve"):
         mcp.run(transport="stdio")
+        return
+
+    if args.command == "http":
+        try:
+            remote.serve(host=args.host, port=args.port, path=args.path)
+        except RemoteError as exc:
+            print(str(exc), file=sys.stderr)
+            raise SystemExit(1) from exc
         return
 
     if args.command == "login":

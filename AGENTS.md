@@ -35,6 +35,14 @@ logging in.
    raises `StoreError` rather than writing cookies to a file. Adding a platform
    means adding a backend, not a special case above it.
 
+8. **Two faces, one set of tools.** `serve` is stdio for local agents; `http`
+   serves the same tools over Streamable HTTP for a hosted client, and is the
+   only place a public URL enters the picture. It never adds authority: the
+   tools stay read-only, and the only state behind them is the credential-store
+   session. Authentication is not optional — a bearer token, or OAuth whose
+   consent password is the same `IG_HTTP_TOKEN`. Never add an unauthenticated
+   mode "for convenience"; the endpoint reads a member's whole account.
+
 ## Verified site facts
 
 Host: `https://<club>.intelligentgolf.co.uk` (some clubs use a custom domain).
@@ -114,6 +122,8 @@ src/intelligent_golf_mcp/store/      the platform's credential store, one entry 
   store/__init__.py                   pick the backend; StoredSession; StoreError
   store/macos.py                      `security` wrapper (Keychain)
   store/windows.py                    `advapi32` via ctypes (Credential Manager)
+src/intelligent_golf_mcp/remote.py    Streamable HTTP, the bearer gate, /consent
+src/intelligent_golf_mcp/oauth.py     one-user OAuth 2.1 server (DCR, PKCE, consent)
 src/intelligent_golf_mcp/session.py   Playwright login, status, logout
 src/intelligent_golf_mcp/client.py    httpx + the title oracle
 src/intelligent_golf_mcp/parse.py     HTML -> tool dicts, dates and numbers
