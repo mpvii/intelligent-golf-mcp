@@ -9,6 +9,10 @@ description = "Read your Intelligent Golf club account — handicap, bookings, t
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+classifiers = [
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+]
 authors = [{ name = "intelligent-golf-mcp contributors" }]
 keywords = ["intelligent-golf", "golf", "handicap", "tee-times", "mcp", "opencode"]
 dependencies = [

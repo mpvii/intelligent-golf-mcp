@@ -5,7 +5,7 @@ import pytest
 
 from intelligent_golf_mcp import pages
 from intelligent_golf_mcp.client import NotSignedIn, Portal, PortalError, title_of
-from intelligent_golf_mcp.keychain import StoredSession
+from intelligent_golf_mcp.store import StoredSession
 
 from . import fixtures
 

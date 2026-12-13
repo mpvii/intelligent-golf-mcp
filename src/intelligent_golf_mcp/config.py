@@ -48,7 +48,7 @@ def base_url(club: str | None = None) -> str:
 
 
 def host(club: str | None = None) -> str:
-    """Return the club's hostname, used as the Keychain account name."""
+    """Return the club's hostname, used as the credential-store account name."""
     return urlparse(base_url(club)).netloc
 
 

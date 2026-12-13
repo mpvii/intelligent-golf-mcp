@@ -24,7 +24,8 @@ So the MCP:
 - opens a **real browser** for you to sign in, and stores only the resulting
   cookies;
 - never receives your member id or PIN in this process;
-- keeps the session in the **macOS Keychain**, not in a file;
+- keeps the session in the **operating system's credential store** — the
+  macOS Keychain or the Windows Credential Manager — not in a plain file;
 - parses the member pages, and returns small, stable dictionaries.
 
 One quirk matters: with no live session a member page still answers `200`, but
@@ -64,6 +65,36 @@ uv run playwright install chromium   # one-time browser download
 `--extra login` is only needed to sign in; reading works with the base install
 once a session exists.
 
+### Windows
+
+The same commands work in PowerShell or Windows Terminal; nothing else is
+needed. Install [uv](https://docs.astral.sh/uv/) first if you have not
+(`winget install --id=astral-sh.uv -e`), then:
+
+```powershell
+git clone https://github.com/mpvii/intelligent-golf-mcp.git
+cd intelligent-golf-mcp
+
+uv sync --extra login
+uv run playwright install chromium
+uv run intelligent-golf-mcp --club myclub login
+```
+
+The session goes to **Windows Credential Manager** — one generic credential per
+club, named `intelligent-golf-mcp/<club host>`, encrypted by Windows for the
+signed-in user. It shows up under *Control Panel → Credential Manager →
+Windows Credentials*, and `logout` (or deleting it there) removes it. There is
+no third-party package behind it: the server calls `advapi32` directly.
+
+Two Windows-only notes:
+
+- If the browser does not appear, check that the machine is not in a session
+  with no desktop (a service or a remote shell without a GUI): the sign-in
+  window is a real Chromium window and needs to be visible to whoever types the
+  member id and PIN.
+- `ig_login` saves the cookies for the *Windows user* that ran it, so run the
+  MCP server as that same user.
+
 ## Configure your club
 
 Every club has its own host, so the club is configuration, not code — the
@@ -71,10 +102,19 @@ repository stays generic. Set `IG_CLUB` to the subdomain (or a full host/custom
 domain):
 
 ```sh
+# macOS / Linux
 export IG_CLUB=myclub                       # myclub.intelligentgolf.co.uk
 export IG_CLUB=myclub.intelligentgolf.co.uk # the same host, explicitly
 export IG_CLUB=https://golf.example.com     # a club on its own domain
 ```
+
+```powershell
+# Windows
+$env:IG_CLUB = "myclub"
+```
+
+Set it permanently with `setx IG_CLUB myclub` in a new terminal (or put it in
+the MCP client's environment instead, below).
 
 Pass `--club` to override it for one command.
 
@@ -121,7 +161,25 @@ It speaks stdio by default (no arguments is `serve`).
 }
 ```
 
-Replace the path with your clone and `myclub` with your club's subdomain.
+Replace the path with your clone and `myclub` with your club's subdomain. On
+Windows the command is the same shape with a Windows path — JSON needs the
+backslashes escaped, and the entry point is `.venv\Scripts\intelligent-golf-mcp.exe`:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "ig": {
+        "type": "local",
+        "command": ["C:\\Users\\you\\repos\\intelligent-golf-mcp\\.venv\\Scripts\\intelligent-golf-mcp.exe", "serve"],
+        "environment": {
+          "IG_CLUB": "myclub"
+        }
+      }
+    }
+  }
+}
+```
 
 ## Tools
 
@@ -170,15 +228,18 @@ member-directory tool.
   the tool does not page through it.
 - **`ig_leaderboard` follows the field size.** `limit` trims the returned rows,
   but `mine` is always filled in from the full table.
-- **Keychain item** is service `intelligent-golf-mcp`, account = your club's host,
-  so sessions for different clubs can coexist. It holds bearer cookies — treat it
-  like a password.
+- **One vault entry per club**, so sessions for different clubs can coexist: on
+  macOS a Keychain item with service `intelligent-golf-mcp` and account = your
+  club's host; on Windows a Credential Manager generic credential named
+  `intelligent-golf-mcp/<club host>`. Either way it holds bearer cookies — treat
+  it like a password.
 - **One member per machine.** A session belongs to you; there is no shared
   account.
 
 ## Privacy
 
-- The only credential stored is the session cookie, in the macOS Keychain.
+- The only credential stored is the session cookie, in the operating system's
+  credential store (macOS Keychain or Windows Credential Manager).
 - Traffic goes to your club's Intelligent Golf host and nowhere else. There is no
   telemetry, no server component and no shared account.
 - Other members' names appear only where they are part of your own golf: the
@@ -198,13 +259,15 @@ uv run ruff check .
 Layout:
 
 ```
-src/intelligent_golf_mcp/config.py    club host from IG_CLUB
-src/intelligent_golf_mcp/keychain.py  macOS Keychain, one account per club
-src/intelligent_golf_mcp/session.py   browser login + status
-src/intelligent_golf_mcp/client.py    httpx client; login-page title -> not signed in
-src/intelligent_golf_mcp/parse.py     HTML -> small, stable tool dicts
-src/intelligent_golf_mcp/service.py   page fetch per tool
-src/intelligent_golf_mcp/server.py    MCP tools + CLI
+src/intelligent_golf_mcp/config.py          club host from IG_CLUB
+src/intelligent_golf_mcp/store/__init__.py  the OS credential store, one entry per club
+src/intelligent_golf_mcp/store/macos.py     macOS: Keychain through `security`
+src/intelligent_golf_mcp/store/windows.py   Windows: Credential Manager through ctypes
+src/intelligent_golf_mcp/session.py         browser login + status
+src/intelligent_golf_mcp/client.py          httpx client; login-page title -> not signed in
+src/intelligent_golf_mcp/parse.py           HTML -> small, stable tool dicts
+src/intelligent_golf_mcp/service.py         page fetch per tool
+src/intelligent_golf_mcp/server.py          MCP tools + CLI
 ```
 
 ## Licence
